@@ -32,6 +32,51 @@ function ProfilePage() {
   const [p, setP] = useState<Profile | null>(null);
   const [interests, setInterests] = useState("");
   const [busy, setBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  async function handlePasswordChange(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters long.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New passwords do not match.");
+      return;
+    }
+
+    setUpdatingPassword(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const email = session?.user?.email;
+      if (!email) throw new Error("Could not retrieve user email. Please re-login.");
+
+      // 1. Verify current password by signing in
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email,
+        password: currentPassword,
+      });
+      if (signInError) {
+        throw new Error("Current password is incorrect.");
+      }
+
+      // 2. Update to new password
+      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+      if (updateError) throw updateError;
+
+      toast.success("Password updated successfully!");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update password.");
+    } finally {
+      setUpdatingPassword(false);
+    }
+  }
 
   useEffect(() => {
     (async () => {
@@ -177,6 +222,51 @@ function ProfilePage() {
 
         <Button type="submit" size="lg" className="w-full shadow-warm" disabled={busy}>{busy ? "Saving..." : "Save profile"}</Button>
       </form>
+
+      {/* Change Password Form */}
+      <div className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-soft">
+        <h2 className="font-display text-lg font-semibold">Security</h2>
+        <p className="text-xs text-muted-foreground mb-4">To update your password, please confirm your current password.</p>
+        
+        <form onSubmit={handlePasswordChange} className="space-y-4 max-w-sm">
+          <div>
+            <Label htmlFor="current-password">Current Password</Label>
+            <Input
+              id="current-password"
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="••••••••"
+              required
+            />
+          </div>
+          <div>
+            <Label htmlFor="new-password">New Password</Label>
+            <Input
+              id="new-password"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="••••••••"
+              required
+            />
+          </div>
+          <div>
+            <Label htmlFor="confirm-password">Confirm New Password</Label>
+            <Input
+              id="confirm-password"
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="••••••••"
+              required
+            />
+          </div>
+          <Button type="submit" variant="secondary" disabled={updatingPassword}>
+            {updatingPassword ? "Updating..." : "Update Password"}
+          </Button>
+        </form>
+      </div>
     </main>
   );
 }

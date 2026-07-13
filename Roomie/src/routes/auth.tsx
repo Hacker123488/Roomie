@@ -19,7 +19,7 @@ const nameSchema = z.string().trim().min(2, "Enter your name").max(80);
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -38,10 +38,19 @@ function AuthPage() {
     setBusy(true);
     try {
       const em = emailSchema.parse(email);
+      if (mode === "forgot") {
+        const { error } = await supabase.auth.resetPasswordForEmail(em, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (error) throw error;
+        toast.success("Password recovery link sent! Check your email.");
+        setMode("signin");
+        return;
+      }
       const pw = passwordSchema.parse(password);
       if (mode === "signup") {
         const nm = nameSchema.parse(name);
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email: em,
           password: pw,
           options: {
@@ -50,8 +59,14 @@ function AuthPage() {
           },
         });
         if (error) throw error;
-        toast.success("Welcome to Roomie! Check your email to confirm your account.");
-        navigate({ to: "/" });
+        if (data.session) {
+          toast.success("Welcome to Roomie!");
+          navigate({ to: "/" });
+        } else {
+          toast.success("Account created successfully! Check your email to confirm your account before logging in.", { duration: 8000 });
+          setMode("signin");
+          setPassword("");
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: em, password: pw });
         if (error) throw error;
@@ -90,55 +105,8 @@ function AuthPage() {
         </div>
 
         <div className="rounded-3xl border border-border bg-card p-6 shadow-soft">
-          <Tabs value={mode} onValueChange={(v) => setMode(v as "signin" | "signup")}>
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="signin">Sign in</TabsTrigger>
-              <TabsTrigger value="signup">Sign up</TabsTrigger>
-            </TabsList>
-
-            <form onSubmit={handleEmail} className="mt-5 space-y-4">
-              <TabsContent value="signup" className="m-0 space-y-4">
-                <div>
-                  <Label htmlFor="name">Full name</Label>
-                  <Input
-                    id="name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Priya Sharma"
-                    required={mode === "signup"}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="age">Age</Label>
-                    <Input
-                      id="age"
-                      type="number"
-                      value={age}
-                      onChange={(e) => setAge(e.target.value)}
-                      placeholder="e.g. 24"
-                      required={mode === "signup"}
-                      min="16"
-                      max="100"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="gender">Gender</Label>
-                    <select
-                      id="gender"
-                      value={gender}
-                      onChange={(e) => setGender(e.target.value)}
-                      required={mode === "signup"}
-                      className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <option value="" disabled>Select gender</option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </div>
-                </div>
-              </TabsContent>
+          {mode === "forgot" ? (
+            <form onSubmit={handleEmail} className="space-y-4">
               <div>
                 <Label htmlFor="email">Email</Label>
                 <Input
@@ -150,22 +118,108 @@ function AuthPage() {
                   required
                 />
               </div>
-              <div>
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                />
-              </div>
               <Button type="submit" className="w-full shadow-warm" disabled={busy}>
-                {busy ? "Please wait..." : mode === "signup" ? "Create account" : "Sign in"}
+                {busy ? "Sending..." : "Send recovery link"}
               </Button>
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={() => setMode("signin")}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Back to Sign in
+                </button>
+              </div>
             </form>
-          </Tabs>
+          ) : (
+            <Tabs value={mode} onValueChange={(v) => setMode(v as "signin" | "signup" | "forgot")}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="signin">Sign in</TabsTrigger>
+                <TabsTrigger value="signup">Sign up</TabsTrigger>
+              </TabsList>
+
+              <form onSubmit={handleEmail} className="mt-5 space-y-4">
+                <TabsContent value="signup" className="m-0 space-y-4">
+                  <div>
+                    <Label htmlFor="name">Full name</Label>
+                    <Input
+                      id="name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Priya Sharma"
+                      required={mode === "signup"}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="age">Age</Label>
+                      <Input
+                        id="age"
+                        type="number"
+                        value={age}
+                        onChange={(e) => setAge(e.target.value)}
+                        placeholder="e.g. 24"
+                        required={mode === "signup"}
+                        min="16"
+                        max="100"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="gender">Gender</Label>
+                      <select
+                        id="gender"
+                        value={gender}
+                        onChange={(e) => setGender(e.target.value)}
+                        required={mode === "signup"}
+                        className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <option value="" disabled>Select gender</option>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                  </div>
+                </TabsContent>
+                <div>
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    required
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password">Password</Label>
+                    {mode === "signin" && (
+                      <button
+                        type="button"
+                        onClick={() => setMode("forgot")}
+                        className="text-xs text-primary hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    required
+                  />
+                </div>
+                <Button type="submit" className="w-full shadow-warm" disabled={busy}>
+                  {busy ? "Please wait..." : mode === "signup" ? "Create account" : "Sign in"}
+                </Button>
+              </form>
+            </Tabs>
+          )}
 
           <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
             <div className="h-px flex-1 bg-border" /> OR <div className="h-px flex-1 bg-border" />
