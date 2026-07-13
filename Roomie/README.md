@@ -192,4 +192,4 @@ One review per reviewer-reviewee pair.
 
 ## 📄 License
 
-MIT License — feel free to use this project in your portfolio.
+MIT License
